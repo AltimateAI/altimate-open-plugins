@@ -5,15 +5,15 @@ description: Investigate Snowflake spend with several Altimate MCP calls - why s
 
 # Snowflake cost analysis with the Altimate MCP
 
-Use the tools and data limits in the `altimate-snowflake` skill and the call rules in the `altimate-mcp` skill. These workflows are for questions that require an explanation or comparison. For a single number, use the one relevant tool and answer directly. Join results on business names (warehouse, account, usage type), with the same window and scope. Choose the `team` argument as in the `altimate-mcp` skill ("Choose the team") before the first call, and keep the same team scope on every call of one workflow; owner-only steps run without `team`.
+Use the reports and data limits in the `altimate-snowflake` skill and the call rules in the `altimate-mcp` skill. These workflows are for questions that require an explanation or comparison. For a single number, use the one relevant report and answer directly. Join results on business names (warehouse, account, usage type), with the same window and scope. Choose the `team` argument as in the `altimate-mcp` skill ("Choose the team") before the first call, and keep the same team scope on every call of one workflow; owner-only steps run without `team`.
 
-Each tool answers one grain, so a drill-down is a sequence of tools, not one tool with a different `group_by`. List the tools first: a step whose tool is not served to the tenant (`ai_services_cost_trend` ships switched off) cannot run; say which step is missing.
+Each report answers one grain, so a drill-down is a sequence of reports, not one report with a different `group_by`. Call `list_reports` first (if it is not listed, call each report directly): a step whose report is not served to the tenant (`ai_services_cost_trend` ships switched off) cannot run; say which step is missing.
 
 Rules for every workflow:
 
-- Start broad and narrow down. Each step uses a value the previous step returned, exactly as returned, as a filter on the next tool.
+- Start broad and narrow down. Each step uses a value the previous step returned, exactly as returned, as a filter on the next report.
 - Compare like with like: same window, same platform, same scope. Check each response's `scope` names the tenant and team you meant.
-- A result with `limit_reached` true is incomplete. Get the total from a figure tool or a trend tool without a breakdown.
+- A result with `limit_reached` true is incomplete. Get the total from a figure report or a trend report without a breakdown.
 - Owner-only steps are marked. If the caller gets `forbidden`, say which step needs an owner and stop that branch.
 - `data.no_data` true is "no data", never zero spend.
 
@@ -38,9 +38,9 @@ Cost per query: `query_cost_trend` with `granularity: "week"`; divide `total_cos
 ## AI cost drivers (owner)
 
 1. `ai_services_cost_trend` by period: Cortex and other AI services per service.
-2. `query_cost_by_user`, reading its `ai_cost` measure: AI functions inside SQL, per user. The tool sorts by cost or query count, not by `ai_cost`, so read every row (or raise `limit`) before naming the top users.
+2. `query_cost_by_user`, reading its `ai_cost` measure: AI functions inside SQL, per user. The report sorts by cost or query count, not by `ai_cost`, so read every row (or raise `limit`) before naming the top users.
 3. `ai_services_cost` for the window's billed AI total. These cover a wider scope than step 2, so explain the difference rather than reconciling to the cent.
 
 ## Writing the answer
 
-Lead with the requested answer, currency, scope and window. Use a small table only when comparing several values. Include only caveats that change that answer, such as incomplete top-N rows or different cost bases. Do not list every tool call or broaden a single-number question into a spend audit. Keep realized savings and potential savings separate.
+Lead with the requested answer, currency, scope and window. Use a small table only when comparing several values. Include only caveats that change that answer, such as incomplete top-N rows or different cost bases. Do not list every call or broaden a single-number question into a spend audit. Keep realized savings and potential savings separate.

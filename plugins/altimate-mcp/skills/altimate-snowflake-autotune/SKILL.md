@@ -7,13 +7,13 @@ description: Work out the return on auto-tune for a Snowflake tenant (tools with
 
 Use the call rules in the `altimate-mcp` skill and the catalog in `altimate-snowflake`. Choose `team` as in the `altimate-mcp` skill and keep it on every call of one workflow.
 
-Tools:
+Reports (run with `run_report`; if `list_reports` is not listed, call each as a tool):
 
 - Figures: `total_savings`, `autonomous_savings`, `assisted_savings`, `time_saved`, `opportunity_count` (the caller's team scope).
 - `warehouse_auto_tune_savings`: each warehouse's savings (the caller's row scope).
 - `autotune_savings_trend`: savings and decisions over time (the caller's team rules).
 
-Enabling or disabling auto-tune is done in the Altimate app, not through a tool.
+Enabling or disabling auto-tune is done in the Altimate app, no report changes it.
 
 ## Auto-tune return
 

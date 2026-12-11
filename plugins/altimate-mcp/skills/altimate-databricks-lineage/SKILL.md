@@ -5,7 +5,7 @@ description: Table lineage on a Databricks tenant (tools prefixed databricks_) -
 
 # Databricks table lineage with the Altimate MCP
 
-Tool: `databricks_table_lineage`, switched off unless released for the tenant; list the tools first. See `altimate-mcp` for inputs and errors and `altimate-databricks` for the catalog. Databricks has no table usage tool.
+Report: `databricks_table_lineage`, run with `run_report`, and released per tenant; call `list_reports` first (if it is not listed, call the report directly). See `altimate-mcp` for inputs and errors and `altimate-databricks` for the catalog. Databricks has no table usage tool.
 
 ## Facts to keep straight
 

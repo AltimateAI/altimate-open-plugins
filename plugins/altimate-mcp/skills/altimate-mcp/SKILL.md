@@ -5,14 +5,23 @@ description: Core rules for answering Snowflake or Databricks cost, usage, auto-
 
 # Altimate MCP
 
-The Altimate MCP answers questions about one Altimate tenant with the caller's own API key. Every tool reads the same dataset or summary an Altimate page shows, through the same engine and the same team scope, so a figure here is the figure the page shows.
+The Altimate MCP answers questions about one Altimate tenant with the caller's own API key. Every report reads the tenant's own Altimate data through the same engine and the same team scope as the Altimate app.
+
+## Reports and team actions
+
+Reports are not tools of their own. `list_reports` names them (pass `reports`, up to 5 names, for a full description and input schema) and `run_report` runs one: `run_report(report="<name>", arguments={...})`, where `arguments` holds the report's inputs including `team`. Report names are the names the platform skills use; Databricks reports keep the `databricks_` prefix.
+
+- "List the tools" in the skills means call `list_reports`. An example written `{"report": X, "arguments": A}` means `run_report` with report X and arguments A.
+- If `list_reports` or `run_report` is not listed for this tenant (it is served both or neither), each report is a tool with the same name and arguments: call it directly.
+- `my_teams` is always called directly, and so are `static_query_analysis`, `query_analysis`, `table_analysis`, `opportunity_explanation` and the write tools (opportunity actions, Auto Tune settings such as `set_warehouse_auto_suspend` and `set_warehouse_auto_resize`, Studio report and subscription writes).
+- Team changes are team actions, listed by `list_team_actions` and run by `run_team_action` (see "Change team rules").
 
 ## Before the first call
 
 1. Find the server. Its tools appear under the server name the user configured, usually `altimate`. Use the discovered tool identifiers; do not guess prefixes.
 2. If no Altimate tools are available, use the `altimate-mcp-setup` skill. A configured server is not proof that this session can call its tools. Do not silently substitute hand-written HTTP requests.
-3. Read each tool's live description and input schema once. Use the live schema for tool identifiers, filters, sortable fields and accepted values. A tenant is served only the tools switched on for it: every Databricks tool ships switched off and is released per tenant, so list the tools before planning a call, and say plainly when the tool a question needs is not listed.
-4. Identify the platform from the tool list. Tools prefixed `databricks_` mean a Databricks tenant; other data tools mean Snowflake. A list with only `my_teams` does not show the platform: Databricks tools ship switched off, and any tool can be switched off for a tenant. Say that no data tools are released for this tenant and ask which platform the user is on; do not guess. Then load `altimate-snowflake` or `altimate-databricks` for the catalog and data limits.
+3. Discover the reports with `list_reports`, and read a report's full description and input schema once with its `reports` argument. Use the live schema for report names, filters, sortable fields and accepted values. A tenant is served only what is switched on for it: every Databricks report ships switched off and is released per tenant, so call `list_reports` before planning a call, and say plainly when the report a question needs is not listed.
+4. Identify the platform from each entry's `platform` field and the `databricks_` prefix of report names; `list_reports` and `run_report` have the same names on both platforms, so those two tool names do not show it. Entries prefixed `databricks_` mean a Databricks tenant; other reports mean Snowflake. A `list_reports` that returns no report entries does not show the platform: Databricks reports ship switched off, and any report can be switched off for a tenant. When reports are tools, the tool names carry the platform the same way (a `databricks_` prefix means Databricks). If there is no report entry or report tool at all, say that no data reports are released for this tenant and ask which platform the user is on; do not guess. Then load `altimate-snowflake` or `altimate-databricks` for the catalog and data limits.
 
 Answer Altimate tenant questions from the Altimate MCP tools only. Do not query Altimate databases, ClickHouse, PostgreSQL, Snowflake or Databricks directly, and do not use another skill, connection or command line to get the figure, even when one is available. If no tool answers the question, say so; a number from another source cannot be checked against the product.
 
@@ -22,24 +31,24 @@ For a single total or comparison, call only the tool needed to answer it. Use th
 
 ## Choose the team
 
-Every tool except `my_teams` takes an optional `team` argument: the exact team name. Never show or ask for team ids.
+Every report takes an optional `team` argument, the exact team name, passed inside `run_report`'s `arguments` (or directly when reports are tools). `my_teams`, `list_reports`, `run_report` and the team action tools take none. Never show or ask for team ids.
 
 1. Call `my_teams` once per conversation, before the first other call; a caller already known to be a tenant owner may skip it until a question names a team. It is the same tool on Snowflake and Databricks, takes no arguments and returns `is_owner`, `team_scoped_tenant` and `teams` (each with `name` and `description`). If `team_scoped_tenant` is false, never pass `team`: the server refuses it; answer tenant-wide or explain that the tenant does not scope by team. `my_teams` describes the key the client actually sent: if its `is_owner` or team list differs from what the user expects (for example they say they are an owner), tell them the client is probably running with another or an old key and point them to `altimate-mcp-setup`; do not answer as if the reported role were certainly theirs.
 2. The question names a team (for example "data-products"): pass `team` with that exact name from `my_teams`. Names match case-sensitively. If none matches exactly, show the closest names and ask which one was meant.
 3. The caller is in one team: pass no `team`; the server uses that team.
 4. The caller is in several teams and the question names none (for example "get me 10 warehouses"): ask which team, offering the names and "each of my teams". For "each", call once per team and present the results per team, labelled from each response's `scope`. Never add team figures into one total: attribution can overlap.
 5. A call returns `team_required`: do the same as step 4, using the names in `details.teams`.
-6. Owners: no `team` gives the tenant-wide view. When the user asks what a team spent, an owner reads it through attribution, without the `team` argument: `team_cost_by_team`, or the owner-only `team` filter on the tools that offer it (the platform skill lists them). Pass `team` only for the team's own view, what its members see: that view is recomputed from the team's rules and is refused, or empty, for a rule type it cannot apply. Owner-only tools and the owner-only `team` filter need an owner calling without `team`. When the user asked for the team's view, report a refusal; do not drop `team` to get past it.
+6. Owners: no `team` gives the tenant-wide view. When the user asks what a team spent, an owner reads it through attribution, without the `team` argument: `team_cost_by_team`, or the owner-only `team` filter on the tools that offer it (`list_reports` names the reports that offer it). Pass `team` only for the team's own view, what its members see: that view is recomputed from the team's rules and is refused, or empty, for a rule type it cannot apply. Owner-only tools and the owner-only `team` filter need an owner calling without `team`. When the user asked for the team's view, report a refusal; do not drop `team` to get past it.
 
 ## Pick the tool
 
-A tenant sees only its own platform's tools; the platform skill lists them. Each tool answers one question at one grain: there is no `metrics` or `group_by` argument, and a different breakdown is a different tool (for example `query_cost_by_user` for query cost per user). Read each tool's measures, filters and sortable fields from its live schema.
+A tenant sees only its own platform's reports; `list_reports` names them. Each report answers one question at one grain: there is no `metrics` or `group_by` argument, and a different breakdown is a different tool (for example `query_cost_by_user` for query cost per user). Read each tool's measures, filters and sortable fields from its live schema.
 
 | Question | Tool | Who may call |
 | --- | --- | --- |
 | My role and teams | `my_teams` (Snowflake and Databricks) | Anyone |
 
-Not available: query text or ids, who reads a table, other users' Studio sessions, login history, opportunities, forecasts, and a free grouping the tools do not offer. No tool changes anything today (for example enabling or disabling auto-tune): point the user to the Altimate app. Say so plainly; do not approximate with another tool or reach the data another way.
+Not available: query text or ids, who reads a table, other users' Studio sessions, login history, listing opportunities, forecasts, and a free grouping the tools do not offer. Changes exist only where listed for the tenant: team writes (`list_team_actions`, `run_team_action`), opportunity actions, Auto Tune settings and subscription writes. A tenant is served only some of them; when the one a request needs is not listed, point the user to the Altimate app. Say so plainly; do not approximate with another tool or reach the data another way.
 
 ## Call a metric tool
 
@@ -77,12 +86,25 @@ Record tools take `filters`, `cursor` and `limit`. `data.total` counts every mat
 | `team_required` | The caller is in several teams and passed no `team` | Ask which team, offering `details.teams` and "each of my teams" |
 | `invalid_input` | An argument or value the tool does not accept | Correct it against the live schema |
 | `unavailable` | No such record for this caller, or the page behind the tool is not enabled for the tenant | Report it; never substitute zero |
-| `not_found` | No such tool for this tenant (switched off, the other platform's, or unknown): the text is `not_found: No such tool is available to you. List the tools to see the ones you can call.` and names no tool. Also no such table for lineage | List the tools and use a listed one, or say the question cannot be answered here |
+| `not_found` | No such tool for this tenant (switched off, the other platform's, or unknown): the text is `not_found: No such tool is available to you. List the tools to see the ones you can call.` and names no tool. A report called by name when the tenant is served `run_report` answers the same way: run it through `run_report`. Also no such table for lineage | Call `list_reports` and run a listed report (through `run_report`), or say the question cannot be answered here |
 | `too_large` | The result is over the size budget | Narrow the window, filters or lineage depth |
 | `timeout` | The read ran past the server deadline | Retry once; a first call on a cold server can be slow |
 | `busy`, `rate_limited` | The server is busy or throttling | Retry at most twice with backoff |
 | `upstream_error` | The read failed | Retry once only if a transient failure is plausible; otherwise report the failure and scope |
 | `contract_mismatch` | The server returned an unexpected shape | Report it; do not guess a value |
+
+## Change team rules (Admin or Owner)
+
+Only when the user asks to change a team or its rules, and only where `list_team_actions` and `run_team_action` (`databricks_` prefixed on Databricks) are listed. If the pair is not listed, the tenant cannot change teams through the MCP: point the user to the Altimate app. Only an Admin or Owner, calling without `team`, can run one.
+
+1. Call `list_team_actions` (pass `actions` for full schemas). The team an action changes is `team_name` inside `arguments`, never `team`.
+2. For a rule edit, read the current rule group first with the `team_attribution_rules` or `team_access_rules` report (`databricks_` prefixed on Databricks; inputs `filters` `{"team": ["<exact name>"]}`, `cursor`, `limit`; Owner only). Build `conditions` from every record of the team that shares one `rule_group`: each record's `resource_type`, `attribute`, `condition`, `value` and `tag_key` as listed, never `rule_group`. An Admin who is not an Owner is refused the read: ask the user for the exact conditions, or have an Owner read them. Never guess a group.
+3. Run the action with `run_team_action(action=..., arguments={...})`. It dry-runs first (`dry_run` defaults to true) and saves nothing. Show the user `before`, `after`, `matches` and `kept`, and say that member emails without an account are invited on apply. Ask before going on.
+4. Apply only after the user agrees: the same action and arguments with `dry_run` false, `confirm` true and the returned `preview`, within 15 minutes. Any other change to the arguments or the team needs a new dry run.
+
+`snowflake_team_sync` is tenant-wide and has no dry run: `operation` `preview` (no `run_id`) returns a `run_id`; call `operation` `status` with that `run_id` until the preview is ready and show it; apply only on the user's yes with `operation` `apply`, the same `run_id` and `confirm` true. `confirm` is true only with `apply`.
+
+Demonstrate team rule changes only on an internal test tenant, never on a customer tenant.
 
 ## Which skill next
 
@@ -92,7 +114,7 @@ Record tools take `filters`, `cursor` and `limit`. `data.total` counts every mat
 | `altimate-snowflake` | Snowflake tenant: tool catalog, who may call, data limits; before picking a Snowflake tool |
 | `altimate-snowflake-cost` | Snowflake spend needs an explanation: why it changed, where it goes, unit cost, AI cost drivers |
 | `altimate-snowflake-autotune` | Snowflake auto-tune return or savings per warehouse |
-| `altimate-snowflake-teams` | Snowflake team questions: what a team spent (total, per day, average), which team pays, unattributed spend, access gaps |
+| `altimate-snowflake-teams` | Snowflake team questions: what a team spent (total, per day, average), which team pays, unattributed spend, access gaps; changing team rules |
 | `altimate-snowflake-tables` | Snowflake table usage, lineage, impact of a change, pipeline cost |
 | `altimate-databricks` | Databricks tenant: tool catalog, who may call, gaps; before picking a Databricks tool |
 | `altimate-databricks-cost` | Databricks spend needs an explanation, unit cost, AI/ML spend |

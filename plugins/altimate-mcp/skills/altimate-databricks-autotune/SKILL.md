@@ -5,14 +5,14 @@ description: Work out the return on auto-tune for a Databricks tenant (tools pre
 
 # Databricks auto-tune return with the Altimate MCP
 
-Use the call rules in the `altimate-mcp` skill and the catalog in `altimate-databricks`. Every Databricks tool ships switched off: list the tools first. Choose `team` as in the `altimate-mcp` skill and keep it on every call of one workflow.
+Use the call rules in the `altimate-mcp` skill and the catalog in `altimate-databricks`. Databricks reports are released per tenant: call `list_reports` first and run them with `run_report` (if `list_reports` is not listed, call each report directly). Choose `team` as in the `altimate-mcp` skill and keep it on every call of one workflow.
 
-Tools:
+Reports:
 
 - Savings: `databricks_total_savings`, `databricks_autonomous_savings`, `databricks_assisted_savings`, `databricks_time_saved`, `databricks_autotune_savings_trend`, `databricks_autotune_savings_split`.
 - Decisions: `databricks_autotune_events_trend`, `databricks_autotune_events_by_entity`.
 
-Enabling or disabling auto-tune is done in the Altimate app, not through a tool.
+Enabling or disabling auto-tune is done in the Altimate app, no report changes it.
 
 ## Auto-tune return
 

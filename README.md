@@ -8,12 +8,12 @@ Plugins that connect AI coding agents to Altimate. One repository serves both **
 
 ## Why skills as well as the MCP
 
-The MCP gives an agent about 40 tools per platform, one per question and grain. The skills help it choose the smallest useful call, interpret the result, and answer the question directly. They also describe known data limits, such as the account bill arriving a day late; access is still enforced by the server.
+The MCP gives an agent reports, one per question and grain, listed by `list_reports` and run through `run_report`. The skills help it choose the smallest useful call, interpret the result, and answer the question directly. They also describe known data limits, such as the account bill arriving a day late; access is still enforced by the server.
 
 | Skill | Teaches the agent to |
 | --- | --- |
 | **Shared** | |
-| `altimate-mcp` | Pick the minimum tools needed, choose the team, read results with their scope and material caveats, and give a focused answer |
+| `altimate-mcp` | Pick the minimum reports needed, choose the team, read results with their scope and material caveats, and give a focused answer |
 | `altimate-mcp-setup` | Connect or repair the connection, including team errors and other common errors |
 | **Snowflake** | |
 | `altimate-snowflake` | Pick the right Snowflake tool: catalog, who may call each tool, data limits |
@@ -97,6 +97,94 @@ codex app-server daemon stop   # interrupts other Codex sessions using it
 codex
 ```
 
+## Install in other MCP clients
+
+The skills are a Claude Code and Codex plugin feature. Any other client that speaks remote (streamable HTTP) MCP gets the same Altimate tools (for example `my_teams`, `list_reports` and `run_report`) and works without the skills; the server answers the same way. A few clients can load skill files themselves (see below), and the skills are plain Markdown under `plugins/altimate-mcp/skills/`.
+
+Every client needs the same three things as above: the URL `https://mcp.getaltimate.com/mcp` (or your `ALTIMATE_MCP_URL`), an `Authorization: Bearer` header with your key, and an `X-Tenant` header. `X-Timezone` is an optional extra header carrying `ALTIMATE_TIMEZONE`. The connection carries no team (see [Teams](#teams)).
+
+Tested here, end to end against the production endpoint with the key and tenant read from the environment: GitHub Copilot CLI (called `my_teams`), Gemini CLI, opencode, Amp (all connect and list the tools), and Cursor's `cursor-agent` CLI (only with the key written into the file, see below). Not run here, written from each client's documentation: VS Code, Kiro, Factory Droid, Windsurf, Zed, Cline, Roo Code, Warp, Antigravity, Claude Desktop and the Cursor editor.
+
+### Clients that read environment variables in headers
+
+The key stays in your shell profile, never in the file. The variable syntax differs per client.
+
+| Client | File | Variable syntax | Docs |
+| --- | --- | --- | --- |
+| GitHub Copilot CLI (tested) | `~/.copilot/mcp-config.json` or workspace `.mcp.json` | `${NAME}` | https://docs.github.com/en/copilot/how-tos/copilot-cli |
+| VS Code and GitHub Copilot (agent mode) | `~/.copilot/mcp-config.json` or workspace-root `.mcp.json` (the older `.vscode/mcp.json` uses a `servers` wrapper and `${env:NAME}`, and VS Code now marks it deprecated) | `${NAME}` | VS Code documentation, "MCP configuration reference" (code.visualstudio.com, Agents) |
+| Gemini CLI (tested) | `~/.gemini/settings.json`, or `.gemini/settings.json` in a trusted folder | `${NAME}` | https://geminicli.com/docs/reference/configuration/ |
+| Amp (tested) | `.amp/settings.json` or `~/.config/amp/settings.json`, key `amp.mcpServers` | `${NAME}`; run `amp mcp approve altimate` once | https://ampcode.com/docs/customize/mcp |
+| opencode (tested) | `opencode.json` or `~/.config/opencode/opencode.json` | `{env:NAME}` | https://opencode.ai/docs/mcp-servers/ |
+| Factory Droid | `.factory/mcp.json` or `~/.factory/mcp.json` | `${NAME}` (an unset variable fails the connection) | https://docs.factory.com/cli/configuration/mcp |
+| Kiro | `.kiro/settings/mcp.json` or `~/.kiro/settings/mcp.json` | `${NAME}` (approve the variables in Kiro's MCP settings) | https://kiro.dev/docs/mcp/configuration/ |
+
+Copilot CLI, VS Code and Droid use this shape. Kiro uses the same keys without `type`. Amp uses them without `type`, nested under `amp.mcpServers`. Gemini uses `httpUrl` in place of `url` and no `type`. Replace `${ALTIMATE_API_KEY}` by the client's syntax from the table, and add `"X-Timezone": "${ALTIMATE_TIMEZONE}"` to `headers` only if you set that variable (Factory Droid fails on an unset one):
+
+```json
+{
+  "mcpServers": {
+    "altimate": {
+      "type": "http",
+      "url": "https://mcp.getaltimate.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${ALTIMATE_API_KEY}",
+        "X-Tenant": "${ALTIMATE_TENANT}"
+      }
+    }
+  }
+}
+```
+
+opencode needs `oauth: false` because it otherwise tries OAuth first. This shape, with the server directly under `mcp`, connected on opencode 1.4 and 1.19. The current opencode documentation puts the same entry under `mcp.servers` (`{ "mcp": { "servers": { "altimate": { ... } } } }`, same fields), which 1.19 also accepted and 1.4 rejects:
+
+```json
+{
+  "mcp": {
+    "altimate": {
+      "type": "remote",
+      "url": "https://mcp.getaltimate.com/mcp",
+      "oauth": false,
+      "headers": {
+        "Authorization": "Bearer {env:ALTIMATE_API_KEY}",
+        "X-Tenant": "{env:ALTIMATE_TENANT}"
+      }
+    }
+  }
+}
+```
+
+Skill files: Copilot CLI reads personal skills from `~/.copilot/skills/<name>/SKILL.md`, and current opencode takes a `skills` list of paths in its config (see its documentation for your version). Copy or point them at `plugins/altimate-mcp/skills/*` to get the skills there.
+
+### Clients where the key goes into the config file
+
+These clients either do not expand variables in headers or are not documented to, so the key is written into the client's config file. Each row names the client's user-level file or settings screen; use that, never a project file: a project file is committed unless it is ignored, and a committed key must be rotated.
+
+| Client | File | Shape | Docs |
+| --- | --- | --- | --- |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers.altimate` with `url` and `headers`, no `type`. The documentation names `${env:NAME}`; `cursor-agent` 2026.01 did not expand it (nor `${NAME}`) and failed with an OAuth error, a literal key worked. Try `${env:NAME}` in the editor first | https://cursor.com/docs/context/mcp |
+| Windsurf (Devin Local) | `~/.config/devin/mcp_config.json` | `mcpServers.altimate` with `url`, `transport: "http"` and `headers`; `${env:NAME}` is documented for OAuth fields, try it in headers first | https://docs.devin.ai/desktop/cascade/mcp |
+| Zed | Zed settings file | `context_servers.altimate` with `url` and `headers` | https://zed.dev/docs/ai/mcp |
+| Cline | `cline_mcp_settings.json` (MCP Servers, Configure) | `mcpServers.altimate` with `type: "streamableHttp"`, `url`, `headers` | https://docs.cline.bot/mcp/configuring-mcp-servers |
+| Roo Code | `mcp_settings.json` (Roo's "Edit Global MCP" button) | `mcpServers.altimate` with `type: "streamable-http"`, `url`, `headers` | Roo Code documentation, "Using MCP in Roo" (https://roocodeinc.github.io/Roo-Code/) |
+| Warp | `~/.warp/.mcp.json` | `altimate` with `url` and `headers` | https://docs.warp.dev/agent-platform/capabilities/mcp |
+| Antigravity | `~/.gemini/config/mcp_config.json` | `mcpServers.altimate` with `serverUrl` and `headers` | https://antigravity.google/docs/mcp |
+
+Each entry carries the same headers as above, with the literal key and tenant in place of the variables:
+
+```json
+"headers": {
+  "Authorization": "Bearer <your Altimate API key>",
+  "X-Tenant": "<your tenant>"
+}
+```
+
+Claude Desktop adds remote servers as a custom connector (Customize, Connectors, Add custom connector), not through its JSON file. Choose the API key sign-in, paste the key, pick `Authorization: Bearer` under Send as, and add an extra header `X-Tenant`. See https://support.claude.com/en/articles/11175166.
+
+Not covered because the documentation did not confirm remote servers with custom headers: Continue, JetBrains AI Assistant, Amazon Q Developer CLI and Goose. A client that only runs local (stdio) servers can bridge with `npx mcp-remote`, which is not covered here.
+
+After saving, restart the client and ask "Which teams am I in, and am I an owner?" (see [Check it works](#check-it-works)).
+
 ## Teams
 
 The connection carries no team. If your tenant scopes access by team, the agent picks the team for each call and passes it as the tool's `team` argument:
@@ -117,15 +205,17 @@ A connection that plugin 0.1.x's `configure.sh` registered with a team (named `a
 
 ## Check it works
 
-First confirm that the running client's MCP status shows Altimate tools. `codex mcp list` shows registration, not whether this session can call them. Ask "Which teams am I in, and am I an owner?" (the `my_teams` tool). It shows whose key the client sent: if the role is not yours, the client started from a terminal or editor opened before you set the key (open a new terminal and start it again). Then ask "What did our Snowflake warehouses cost yesterday?" (`warehouse_cost_by_warehouse`). The answer should give the value, tenant, team scope and window without unrelated breakdowns. Do not test with yesterday's account bill (`overall_cost_trend`): it arrives about a day late, so yesterday is usually empty. Databricks tools ship switched off and are released per tenant, so on a Databricks tenant the first check is `my_teams` and the tool list.
+First confirm that the running client's MCP status shows Altimate tools. `codex mcp list` shows registration, not whether this session can call them. Ask "Which teams am I in, and am I an owner?" (the `my_teams` tool). It shows whose key the client sent: if the role is not yours, the client started from a terminal or editor opened before you set the key (open a new terminal and start it again). Then ask "What did our Snowflake warehouses cost yesterday?" (the `warehouse_cost_by_warehouse` report, run through `run_report`). The answer should give the value, tenant, team scope and window without unrelated breakdowns. Do not test with yesterday's account bill (`overall_cost_trend`): it arrives about a day late, so yesterday is usually empty. Databricks reports ship switched off and are released per tenant, so on a Databricks tenant the first check is `my_teams` and `list_reports`.
 
-Every tool reads the same dataset or summary an Altimate page shows, with the same team scope, so team-scoped reads work for team members as they do on the page. Owner-only figures (storage and AI services cost, cost by usage type or account, the team rules) are refused for anyone else. A tool that is switched off for your tenant, or belongs to the other platform, answers `not_found`.
+Every report reads the tenant's own Altimate data with the same team scope as the Altimate app, so team-scoped reads work for team members. Owner-only figures (storage and AI services cost, cost by usage type or account, the team rules) are refused for anyone else. A report that is switched off for your tenant, or belongs to the other platform, answers `not_found`; so does a report called by name on a tenant served `run_report` (run it through `run_report`).
+
+Team rule changes go through `list_team_actions` and `run_team_action` (`databricks_` prefixed on Databricks), for an Admin or Owner, with a dry run first.
 
 If calls fail, ask the agent to use the `altimate-mcp-setup` skill, or see its troubleshooting table. The most common causes:
 
 | Symptom | Fix |
 | --- | --- |
-| `unauthenticated` | Check `ALTIMATE_API_KEY` and `ALTIMATE_TENANT`, then restart the client |
+| `unauthenticated` | Check `ALTIMATE_API_KEY` and `ALTIMATE_TENANT`, then restart the client. In a client other than Claude Code or Codex, also check that it expands the variable in the header (each client has its own syntax, see [Install in other MCP clients](#install-in-other-mcp-clients)) |
 | `team_required` | You are in several teams: name the team in your question, or ask for each of your teams |
 | `forbidden` on every call, or "Which teams am I in?" shows the wrong role | Most often the client started with an old key: profile changes reach only new terminals, so open a new terminal (or fully quit and reopen your editor) and start the client there. Otherwise the team named is not one of yours, a team was passed on a tenant that does not scope by team, or you are in no team: ask "Which teams am I in?", or ask your Altimate administrator |
 | `unsupported_header` | A connection registered with a team by plugin 0.1.x's `configure.sh`: run `configure.sh --remove --name altimate-team` (or the `--name` you used) and restart the client |
@@ -171,6 +261,6 @@ claude plugin marketplace add ./              # try it from a local clone
 codex plugin marketplace add ./
 ```
 
-Skills are plain Markdown: keep each one focused on one job, and keep tool names in step with the MCP's live tool list. Add a new plugin under `plugins/` and list it in both marketplace files.
+Skills are plain Markdown: keep each one focused on one job, and keep report names in step with the MCP's live `list_reports` output. Add a new plugin under `plugins/` and list it in both marketplace files.
 
 © 2026 Altimate AI. All rights reserved.
