@@ -5,7 +5,7 @@ description: Table usage and lineage on a Snowflake tenant (tools without the da
 
 # Snowflake table usage and lineage with the Altimate MCP
 
-Tools: `tables_by_cost` and the table figures (`table_annualized_cost` and its siblings), `table_lineage`. See `altimate-mcp` for inputs and errors and `altimate-snowflake` for the catalog.
+Reports (run with `run_report`; if `list_reports` is not listed, call each as a tool): `tables_by_cost` and the table figures (`table_annualized_cost` and its siblings), `table_lineage`. See `altimate-mcp` for inputs and errors and `altimate-snowflake` for the catalog.
 
 ## Facts to keep straight
 
@@ -15,7 +15,7 @@ Tools: `tables_by_cost` and the table figures (`table_annualized_cost` and its s
 - More than 5000 edges is cut: the first page comes back with `truncated` true and no `next_cursor`; lower the depth for a complete answer.
 - A call with `team` (or from a caller in one team) sees only edges that team's rules cover: the database or schema of either table. A team whose rules name only accounts, warehouses, users, roles or tags sees no lineage. `scope` names the team. Choose `team` as in the `altimate-mcp` skill.
 - A table that is missing, deleted or outside the caller's scope is `not_found`; a table that exists but has no edges returns no records. An empty result can mean "no lineage" or "outside your scope"; say both are possible.
-- `tables_by_cost` lists tables as the Tables page does: each row carries `database`, `schema_name`, `table`, `owner`, `account` and the measures (annualized cost, reads, writes). `database.schema_name.table` is the name to pass to `table_lineage`. Its filters are named `database`, `schema` and `table`. Its figures are annualized estimates: the date window does not change them. A table missing from it is not proof that the table is unused.
+- `tables_by_cost` lists tables, and each row carries `database`, `schema_name`, `table`, `owner`, `account` and the measures (annualized cost, reads, writes). `database.schema_name.table` is the name to pass to `table_lineage`. Its filters are named `database`, `schema` and `table`. Its figures are annualized estimates: the date window does not change them. A table missing from it is not proof that the table is unused.
 - There is no "who reads this table".
 
 Answer with the requested table, its upstream or downstream dependencies, and the scope of the result. Give hop counts or usage only when they help answer the question. Keep the scope caveat for an empty or team-scoped result; do not include unrelated cost or catalog detail.
